@@ -291,6 +291,12 @@ body.board .ob-scan{width:3.2vw}
 
 .chip.ob-afw .ob-tag{background:#f6a800;color:#1a1205}
 body.board #outboundView .chip.ob-afw{background:#5a3a12;border-color:#f6a800}
+.chip.ob-plus{background:#10305a;border-color:#6fc3ff}
+.chip.ob-plus .ob-tag{background:#6fc3ff;color:#06121f;border-color:#6fc3ff;white-space:normal;max-width:55%;line-height:1.15;text-align:center}
+body.board #outboundView .chip.ob-plus{background:#10305a;border-color:#6fc3ff}
+body.board #outboundView .chip.ob-plus{flex-wrap:wrap;row-gap:.2vw}
+body.board #outboundView .chip.ob-plus .ob-nm{min-width:max-content}
+body.board #outboundView .chip.ob-plus .ob-tag{white-space:normal;max-width:100%;line-height:1.1;margin-left:auto}
 .ob-st{font-size:10px;font-weight:800;letter-spacing:.02em;color:#fff;background:var(--s);border-radius:4px;padding:2px 6px;flex:0 0 auto;min-width:30px;text-align:center}
 .ob-nm{flex:1;overflow:hidden;text-overflow:ellipsis}
 .ob-tag.ob-opl{background:#9ed36a;color:#12240a}
@@ -656,6 +662,16 @@ function negUren(v){
   if(v === null || v === undefined) return null;
   var n = parseFloat(String(v).trim().replace(",", "."));
   return (!isNaN(n) && n < 0) ? -n : null;
+}
+/* positieve cel ("1", "2", "1,5", "+2") -> het aantal uren dat er BIJ komt; anders null.
+   Het spiegelbeeld van negUren: in de voormiddagcel begint die persoon zoveel uur
+   vroeger, in de namiddagcel blijft hij zoveel uur langer (v4.23b). */
+function plusUren(v){
+  if(v === null || v === undefined) return null;
+  var s = String(v).trim().replace(",", ".");
+  if(!/^\+?\d+(\.\d+)?$/.test(s)) return null;
+  var n = parseFloat(s);
+  return (n > 0 && n <= 12) ? n : null;
 }
 /* Een aftrekcel ("-1") met een commentaar als "Opleiding DR301 11u-12u" is
    hetzelfde geval als een kale TR met zo'n commentaar. De uren staan hier al
@@ -2334,7 +2350,8 @@ function obClassifyRaw(vm,nm){
   var ur=null, urHalf=null;
   [vm,nm].forEach(function(v,_ix){ if(v!=null){ var n=parseFloat((""+v).replace(",",".")); if(!isNaN(n)&&n<0){ ur=(""+n).replace(".0",""); urHalf=(_ix===0?"VM":"NM"); } } });
   var bd = ipB || (ur!=null?ur+"u":null);
-  return {kol:"ploeg", badge:bd, aftrekHalf:(ur!=null?urHalf:null)};
+  // plus-uren (1/2/...) -> werkt langer: VM = vroeger beginnen, NM = langer blijven (v4.23b)
+  return {kol:"ploeg", badge:bd, aftrekHalf:(ur!=null?urHalf:null), plusVM:plusUren(vm), plusNM:plusUren(nm)};
 }
 /* =====================================================================
    AVOND — tweede Excel (Planning_interims_en_studenten_2026.xlsx)
@@ -2592,7 +2609,7 @@ function obFromExcel(){
       var _cvm=ws[vmCol+r], _cnm=ws[nmCol+r];
       var cls=obClassify(_cvm?_cvm.v:null, _cnm?_cnm.v:null, cellCmt(_cvm), cellCmt(_cnm));
       var status = cls.kol==="ploeg" ? "aanwezig" : cls.kol;  // verlof/tk/afwezig
-      roster.push({name:nm, ploeg:(cls.swap?(ploeg==="A"?"B":"A"):ploeg), rol:rol, status:status, badge:cls.badge||null, _halfFree:cls.halfFree||null, _aftrekHalf:cls.aftrekHalf||null, _code:cls.code||null, _opl:cls.opl||null, _oplT:cls.oplT||null, herkomst:afd, _pw:!!cls.swap});
+      roster.push({name:nm, ploeg:(cls.swap?(ploeg==="A"?"B":"A"):ploeg), rol:rol, status:status, badge:cls.badge||null, _halfFree:cls.halfFree||null, _aftrekHalf:cls.aftrekHalf||null, _plusVM:cls.plusVM||null, _plusNM:cls.plusNM||null, _code:cls.code||null, _opl:cls.opl||null, _oplT:cls.oplT||null, herkomst:afd, _pw:!!cls.swap});
     }
   });
   return roster;
@@ -2717,7 +2734,21 @@ function obWindowFor(p){
       if(endMin!=null){ def.tot=obFmtHM(endMin-_xMin); def.aftrek=true; }
     }
   }
+  /* plus-uren (1/2 uit de Excel): het spiegelbeeld van de aftrek. In de
+     voormiddagcel begint deze persoon zoveel uur VROEGER, in de namiddagcel
+     blijft hij zoveel uur LANGER. Zo blijft hij op het TV-bord tot zijn echte
+     einduur, ook bovenop een eigen rooster (v4.23b). */
+  if(p && p._plusVM){ var _ps=obParseHM(def.van); if(_ps!=null){ def.van=obFmtHM(_ps-Math.round(p._plusVM*60)); def.plus=true; } }
+  if(p && p._plusNM){ var _pe=obParseHM(def.tot); if(_pe!=null){ def.tot=obFmtHM(_pe+Math.round(p._plusNM*60)); def.plus=true; } }
   return def;
+}
+/* "2u vroeger" / "2u langer" / "1u vroeger, 1u langer" voor wie langer werkt, anders "" (v4.23b) */
+function obPlusLab(p){
+  function u(n){ return (Math.round(n*100)/100+"").replace(".",",")+"u"; }
+  var d=[];
+  if(p && p._plusVM) d.push(u(p._plusVM)+" vroeger");
+  if(p && p._plusNM) d.push(u(p._plusNM)+" langer");
+  return d.join(", ");
 }
 /* het uren-venster zelf zit in de module "uren per weekdag" onderaan */
 function obSetHours(name, anchor){
@@ -2744,11 +2775,14 @@ function obApplyHours(){
       var win=(h.van||"")+(h.van&&h.tot?"–":"")+(h.tot||"");
       var aftrek=(p._origBadge && /^-\d/.test(p._origBadge)) ? p._origBadge : "";
       p.badge = aftrek ? (win+" "+aftrek) : win;
+      var _plus=obPlusLab(p); if(_plus && !p._halfFree) p.badge+=" · "+_plus;
       if(p._halfFree) p.badge="\u00bd "+p.badge;
       if(actief && isVandaag && !binnen){ p.status="afwezig"; p._buitenUren=true; p.badge=(van!=null && nowMin<van) ? ("start "+(h.van||"")) : ("weg "+(h.tot||"")); }
     }
     // afwijking van normale ploeguren: eigen venster OF uren-aftrek (-x uit Excel)
     p._afwijking = (p._origBadge && /^-\d/.test(p._origBadge));
+    // langer werken (plus-uren uit Excel), niet bij een halve dag (v4.23b)
+    p._plus = !!((p._plusVM || p._plusNM) && !p._halfFree);
   });
 }
 function obPlacedSet(){ var s={}; obDepts.forEach(function(d){ d.names.forEach(function(n){ s[n]=1; }); }); return s; }
@@ -2890,7 +2924,7 @@ function obChipHTML(p, ctx, dept){
   var s=OB_STATUS[obStatKey(p)]||["?","#888"];
   if(p.rol==="late" && !p._avond) s=["L","#23262b"];
   var selCls=(obSel===p.name)?" sel":"";
-  var afwCls=p._afwijking?" ob-afw":"";
+  var afwCls=p._afwijking?" ob-afw":(p._plus?" ob-plus":"");
   var dimCls=p._buitenUren?" ob-dim":"";
   var avPip=(p._avond && p._kind==="student") ? '<i class="ob-pip" style="--p:#16a085" title="Avondstudent'+(p._agency?" · "+esc(p._agency):"")+'"></i>' : "";
   /* inbound-mensen dragen het teken IN (zie OB_STATUS), plus een waarschuwing
@@ -2947,6 +2981,11 @@ function obFmtAfwijker(p,h){
   }
   return {name:p.name, lab:(p._origBadge||"")};
 }
+/* tegel "Vroeger / langer": naam + "2u vroeger" / "2u langer". Het uur zelf
+   staat op het kaartje; in de tegel is er geen plaats voor allebei (v4.23b) */
+function obFmtLanger(p,h){
+  return {name:p.name, lab:obPlusLab(p)};
+}
 function obTile(ac,head,inner){
   return '<div class="ob-tile" style="--ac:'+ac+'"><div class="ob-th">'+esc(head)+'</div>'+inner+'<div class="ob-scan"></div></div>';
 }
@@ -2956,7 +2995,7 @@ function obBuildTicker(){
   var eindA=obDefaultHours({ploeg:"A"}).tot, eindB=obDefaultHours({ploeg:"B"}).tot;
   var laatEind = (obParseHM(eindA)||0) >= (obParseHM(eindB)||0) ? eindA : eindB;
   var vroegEind = laatEind===eindA ? eindB : eindA; var _hA=obDefaultHours({ploeg:"A"}), _hB=obDefaultHours({ploeg:"B"}); var _lp=(obParseHM(_hA.tot)||0)>=(obParseHM(_hB.tot)||0)?"A":"B"; var _vp=_lp==="A"?"B":"A"; var _hl=_lp==="A"?_hA:_hB, _hv=_vp==="A"?_hA:_hB;
-  var nLaat=0, nVroeg=0, nAfw=0, nAvond=0, early=[], _afwList=[];
+  var nLaat=0, nVroeg=0, nAfw=0, nAvond=0, early=[], _afwList=[], langer=[];
   obRoster.forEach(function(p){
     if(p._avond){ nAvond++; return; }   /* avondstudenten/interims apart */
     /* Inbound telt niet mee in de ploegtellers. Jens, 30/08: "de inbound
@@ -2968,6 +3007,12 @@ function obBuildTicker(){
     if(p._inbound){ return; }
     if(p.status!=="aanwezig" && !p._buitenUren){ nAfw++; _afwList.push(p); return; }
     var h=obWindowFor(p); var tot=h&&h.tot?h.tot:null;
+    /* wie langer werkt (plus-uren) telt gewoon mee in zijn ploeg, op zijn gewone
+       einduur, en staat daarnaast in de tegel "Vroeger / langer" (v4.23b) */
+    if(p._plus && !p._afwijking){
+      langer.push(obFmtLanger(p,h));
+      if(p._plusNM && tot){ var _t0=obParseHM(tot); if(_t0!=null) tot=obFmtHM(_t0-Math.round(p._plusNM*60)); }
+    }
     if(p._afwijking){ early.push(obFmtAfwijker(p,h)); }
     else if(tot===laatEind){ nLaat++; }
     else { nVroeg++; }
@@ -2989,6 +3034,10 @@ function obBuildTicker(){
     obTile("#ff9f43","Afwijkende uren · "+early.length, earlyCell),
     obTile("#ff7eb6","Afwezig \u00b7 "+nAfw, _afwCell)
   ];
+  if(langer.length){
+    var _lgRows=langer.map(function(e){ return '<div class="ob-nrow">'+esc(e.name)+' <b>'+esc(e.lab)+'</b></div>'; }).join("");
+    tiles.splice(3,0,obTile("#6fc3ff","Vroeger / langer \u00b7 "+langer.length, '<div class="ob-names-wrap"><div class="ob-names">'+_lgRows+'</div></div>'));
+  }
   var _wlist=[]; try{ var _whm=obHoursMap(), _wtd=(typeof curDateISO==="function"?curDateISO():null), _wseen={}; obDepts.forEach(function(_d){ (_d.names||[]).forEach(function(_n){ var _o=_whm[_n]; if(_o&&_o.wisselDate===_wtd && !_wseen[_n]){ var _wb=window.obWisselList(_o); if(_wb.length){ _wseen[_n]=1; _wlist.push({name:_n,blocks:_wb}); } } }); }); }catch(e){} if(false){ var _wrows=_wlist.map(function(w){ return '<div class="ob-nrow wis">'+esc(w.name)+' <b>'+w.blocks.map(function(b){ return esc(b.at)+" &#8594; "+esc(b.to||"eigen"); }).join(" \u00b7 ")+'</b></div>'; }).join(""); tiles.push(obTile("#a78bfa","Wisselt sector \u00b7 "+_wlist.length, '<div class="ob-names-wrap"><div class="ob-names">'+_wrows+'</div></div>')); } try{ (window.qualTiles?window.qualTiles():[]).forEach(function(_qt){ tiles.push(_qt); }); }catch(_e){} try{ (window.cijferTiles?window.cijferTiles():[]).forEach(function(_ct){ tiles.push(_ct); }); }catch(_e){} if(nAvond) tiles.push(obTile("#16a085","🌙 Avond · stud./interim", '<div class="ob-tn">'+nAvond+'</div>'));
   bar.style.gridTemplateColumns="repeat("+tiles.length+",1fr)";
   bar.innerHTML=tiles.join("");
@@ -3435,7 +3484,7 @@ body.wl-ro.board::after{ display:none; }
 </style>
 <script>
 (function(){
-  var APP_VERSION="v4.22b";
+  var APP_VERSION="v4.23b";
   window.__APP_VERSION=APP_VERSION;
   function show(){ try{ var host=document.querySelector(".topbar-in"); if(!host || document.getElementById("appVer")) return; var s=document.createElement("span"); s.id="appVer"; s.textContent=APP_VERSION; s.title="App-versie van deze PC (geen badge = oude versie, herlaad met Ctrl+F5)"; s.style.cssText="margin-left:8px;align-self:center;font:600 11px/1 var(--fb,system-ui,sans-serif);color:var(--muted,#8fa6c9);border:1px solid var(--line2,rgba(141,178,255,.32));border-radius:999px;padding:4px 9px"; host.appendChild(s); }catch(e){} }
   if(document.readyState!=="loading") setTimeout(show,800); else window.addEventListener("DOMContentLoaded",function(){ setTimeout(show,800); });
@@ -3526,7 +3575,7 @@ body.board #moreWrap{display:none}
 <script>
 (function(){
   "use strict";
-  var LOCAL=window.__APP_VERSION||"v4.22b";
+  var LOCAL=window.__APP_VERSION||"v4.23b";
   var outdated=false, banner=null, reloadT=null; function doReload(t){ try{ var g=JSON.parse(sessionStorage.getItem("vp_upd")||"{}"); if(g.v===t && (Date.now()-g.t)<150000) return; sessionStorage.setItem("vp_upd", JSON.stringify({v:t,t:Date.now()})); }catch(e){} location.replace(location.origin+location.pathname+"?v="+encodeURIComponent(t||Date.now())); }
   window.__verOutdated=function(){ return outdated; };
   function showBanner(){
