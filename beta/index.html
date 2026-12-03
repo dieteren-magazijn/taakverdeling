@@ -2425,9 +2425,11 @@ function siForDay(){
     if(isNaN(hours) || hours<=0) continue;
     var code=(rosCol>=0) ? cell(rosCol,rr).trim() : "";
     var agency=header.replace(/^STUDENTEN?\s*/i,"").replace(/^INTERIM\s*/i,"").trim();
-    /* naam op het bord = "Voornaam Naam"; spaties en harde spaties ( ) opgekuist */
+    /* naam op het bord = "Naam Voornaam", zoals de naamkolom vóór KW47 zelf was
+       (bv. "De Geyndt Lani"): zo blijft wat het bord per naam onthoudt geldig.
+       Spaties en harde spaties ( ) opgekuist. */
     var vn=(vnCol>=0) ? cell(vnCol,rr).replace(/\s+/g," ").trim() : "";
-    var nm=((vn ? vn+" " : "")+t).replace(/\s+/g," ").trim();
+    var nm=(t+(vn ? " "+vn : "")).replace(/\s+/g," ").trim();
     out.push({name:nm, kind:group, hours:hours, agency:agency, rooster:code});
   }
   return out;
