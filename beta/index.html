@@ -1845,7 +1845,8 @@ function setBoard(on){
   }catch(e){}
   if(state.board){
     tickClock();
-    try{ document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }catch(e){}
+    /* v4.26b: zonder aanraking (bordslot, opstarten) weigert de browser volledig scherm met een belofte die faalt: die opvangen */
+    try{ var _fs=document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if(_fs && _fs.catch) _fs.catch(function(){}); }catch(e){}
   } else {
     try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
   }
@@ -3518,7 +3519,7 @@ body.wl-ro.board::after{ display:none; }
 </style>
 <script>
 (function(){
-  var APP_VERSION="v4.25b";
+  var APP_VERSION="v4.26b";
   window.__APP_VERSION=APP_VERSION;
   function show(){ try{ var host=document.querySelector(".topbar-in"); if(!host || document.getElementById("appVer")) return; var s=document.createElement("span"); s.id="appVer"; s.textContent=APP_VERSION; s.title="App-versie van deze PC (geen badge = oude versie, herlaad met Ctrl+F5)"; s.style.cssText="margin-left:8px;align-self:center;font:600 11px/1 var(--fb,system-ui,sans-serif);color:var(--muted,#8fa6c9);border:1px solid var(--line2,rgba(141,178,255,.32));border-radius:999px;padding:4px 9px"; host.appendChild(s); }catch(e){} }
   if(document.readyState!=="loading") setTimeout(show,800); else window.addEventListener("DOMContentLoaded",function(){ setTimeout(show,800); });
@@ -3609,7 +3610,7 @@ body.board #moreWrap{display:none}
 <script>
 (function(){
   "use strict";
-  var LOCAL=window.__APP_VERSION||"v4.25b";
+  var LOCAL=window.__APP_VERSION||"v4.26b";
   var outdated=false, banner=null, reloadT=null; function doReload(t){ try{ var g=JSON.parse(sessionStorage.getItem("vp_upd")||"{}"); if(g.v===t && (Date.now()-g.t)<150000) return; sessionStorage.setItem("vp_upd", JSON.stringify({v:t,t:Date.now()})); }catch(e){} location.replace(location.origin+location.pathname+"?v="+encodeURIComponent(t||Date.now())); }
   window.__verOutdated=function(){ return outdated; };
   function showBanner(){
@@ -7423,6 +7424,154 @@ body.ib-waas #ibWaas{display:flex}
   /* hertekening na een sync: render() zet o.a. de dagtekst #bDay opnieuw; daar hangen we aan */
   try{ var _bd=document.getElementById("bDay"); if(_bd) new MutationObserver(function(){ pas(); }).observe(_bd,{childList:true,characterData:true,subtree:true}); }catch(e){}
   if(document.readyState!=="loading") setTimeout(pas,800); else window.addEventListener("DOMContentLoaded",function(){ setTimeout(pas,800); });
+})();
+</script>
+<!-- ============ bordslot: een bord-account ziet enkel het bord (v4.26b) ============ -->
+<style>
+#bordSchild{display:none;position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;background:rgba(0,0,0,0);touch-action:none;-ms-touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;cursor:default}
+body.bordslot #bordSchild{display:block}
+body.bordslot.bordslot-login #bordSchild{display:none}
+body.bordslot #bExit,body.bordslot #bbCtl,body.bordslot .viewtabs,body.bordslot #sbLogout{display:none !important}
+#bordVraag{display:none;position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483600;align-items:center;justify-content:center;background:rgba(4,10,22,.72)}
+#bordVraag.open{display:flex}
+#bordVraag .bv-box{background:var(--panel,#13233e);border:1px solid rgba(141,178,255,.35);border-radius:12px;padding:16px 18px;width:300px;color:#e9f1ff;font:500 14px/1.45 system-ui,sans-serif;box-shadow:0 12px 34px rgba(0,0,0,.5)}
+#bordVraag .bv-t{font-weight:800;margin-bottom:6px}
+#bordVraag .bv-s{font-size:12px;color:#9db3d9}
+#bordVraag input{width:100%;box-sizing:border-box;margin:10px 0 4px;padding:8px 10px;border-radius:8px;border:1px solid rgba(141,178,255,.35);background:#0b1830;color:#e9f1ff;font:inherit}
+#bordVraag .bv-fout{color:#ff8a8a;min-height:1.3em;font-size:12px}
+#bordVraag .bv-knop{display:flex;justify-content:flex-end;margin-top:6px}
+#bordVraag button{margin-left:8px;padding:7px 12px;border-radius:8px;border:1px solid rgba(141,178,255,.35);background:#1a2f52;color:#e9f1ff;font:inherit;cursor:pointer}
+#bordVraag button.bv-ok{background:#1f8a62;border-color:#3ddc97}
+</style>
+<script>
+(function(){
+  "use strict";
+  /* Jens, 04-12-2026: op het inbound-scherm kwamen mensen aan het scherm. Zo raakten ze uit de
+     bordmodus (en dus voorbij de waas tot 7u00) en in de planning. Een bord-account mag enkel
+     het bord zien: altijd bordmodus, altijd zijn eigen scherm, niets aanraakbaar.
+     Het slot hangt aan het ACCOUNT, niet aan de link: herladen of een nieuw tabblad op dit
+     toestel blijft op slot. Dat het account niets kan WEGSCHRIJVEN, regelt de database zelf
+     (RLS), zoals bij kiosk@dieteren.be; dit slot houdt enkel de handen van het scherm.
+     Uitweg voor beheer: 4 s op de klok drukken, wachtwoord, en dit toestel wordt afgemeld.
+     Bewust ES5 (tv-browsers). */
+  var ACCOUNTS={"inbound@inbound.be":"inbound"};   /* account (kleine letters) -> scherm dat het toont */
+  var KEY="vp_bordslot";   /* rauw localStorage, synct nooit mee: het scherm waarop DIT toestel vastzit */
+  var PW="dieteren";
+  var LANG=4000;           /* ms op de klok drukken voor de afmeldvraag */
+  var slot=null, drukT=null, drukX=0, drukY=0, vraagT=null;
+
+  /* e-mail van de ingelogde gebruiker, uit het toegangsbewijs dat de databasemodule bewaart */
+  function sessieMail(){
+    try{
+      var s=JSON.parse(localStorage.getItem("vp_sb_sess")||"null");
+      if(!s || !s.t) return null;
+      var p=(""+s.t).split(".")[1]; if(!p) return null;
+      p=p.replace(/-/g,"+").replace(/_/g,"/"); while(p.length%4) p+="=";
+      var j=JSON.parse(atob(p));
+      return (j && j.email) ? (""+j.email).toLowerCase() : null;
+    }catch(e){ return null; }
+  }
+  function onthouden(){ try{ return localStorage.getItem(KEY)||null; }catch(e){ return null; } }
+
+  function stop(e){ e.preventDefault(); e.stopPropagation(); }
+  function opKlok(x,y){
+    var k=document.getElementById("bClock"), r=k ? k.getBoundingClientRect() : null;
+    if(r && r.width>0) return x>=r.left-40 && x<=r.right+40 && y>=r.top-40 && y<=r.bottom+40;
+    return x>=window.innerWidth-120 && y<=120;   /* geen klok te zien: de hoek rechtsboven */
+  }
+  function drukStop(){ if(drukT){ clearTimeout(drukT); drukT=null; } }
+  function schild(){
+    var s=document.getElementById("bordSchild");
+    if(s) return s;
+    s=document.createElement("div"); s.id="bordSchild";
+    var weg=["click","dblclick","contextmenu","wheel","mousedown","mouseup","touchstart","touchend","touchmove","pointerup","pointercancel"];
+    for(var i=0;i<weg.length;i++) s.addEventListener(weg[i],stop,{passive:false});
+    s.addEventListener("pointerdown",function(e){
+      stop(e); drukStop();
+      if(!opKlok(e.clientX,e.clientY)) return;
+      drukX=e.clientX; drukY=e.clientY;
+      drukT=setTimeout(function(){ drukT=null; vraag(); },LANG);
+    },{passive:false});
+    s.addEventListener("pointermove",function(e){ stop(e); if(drukT && Math.abs(e.clientX-drukX)+Math.abs(e.clientY-drukY)>30) drukStop(); },{passive:false});
+    s.addEventListener("pointerup",drukStop);
+    s.addEventListener("pointercancel",drukStop);
+    s.addEventListener("pointerleave",drukStop);
+    document.body.appendChild(s);
+    return s;
+  }
+
+  function vraag(){
+    var v=document.getElementById("bordVraag");
+    if(!v){
+      v=document.createElement("div"); v.id="bordVraag";
+      v.innerHTML='<div class="bv-box"><div class="bv-t">Dit scherm afmelden?</div>'
+        +'<div class="bv-s">Enkel voor beheer. Daarna moet er opnieuw ingelogd worden.</div>'
+        +'<input type="password" id="bordVraagPw" placeholder="wachtwoord" autocomplete="off">'
+        +'<div class="bv-fout" id="bordVraagFout"></div>'
+        +'<div class="bv-knop"><button type="button" id="bordVraagNee">Annuleren</button><button type="button" class="bv-ok" id="bordVraagJa">Afmelden</button></div></div>';
+      document.body.appendChild(v);
+      document.getElementById("bordVraagNee").addEventListener("click",dicht);
+      document.getElementById("bordVraagJa").addEventListener("click",afmelden);
+      document.getElementById("bordVraagPw").addEventListener("keydown",function(e){ if(e.key==="Enter") afmelden(); else if(e.key==="Escape") dicht(); });
+    }
+    document.getElementById("bordVraagFout").textContent="";
+    document.getElementById("bordVraagPw").value="";
+    v.className="open";
+    clearTimeout(vraagT); vraagT=setTimeout(dicht,30000);   /* nooit blijven openstaan op een tv */
+    try{ document.getElementById("bordVraagPw").focus(); }catch(e){}
+  }
+  function dicht(){ var v=document.getElementById("bordVraag"); if(v) v.className=""; clearTimeout(vraagT); }
+  function afmelden(){
+    var pw=document.getElementById("bordVraagPw").value;
+    if(pw!==PW){ document.getElementById("bordVraagFout").textContent="Verkeerd wachtwoord"; document.getElementById("bordVraagPw").value=""; return; }
+    try{ localStorage.removeItem(KEY); localStorage.removeItem("vp_sb_sess"); }catch(e){}
+    location.replace(location.pathname);
+  }
+
+  /* toetsen: niets mag door (Esc verliet de bordmodus), behalve in de afmeldvraag */
+  window.addEventListener("keydown",function(e){
+    if(!slot) return;
+    var v=document.getElementById("bordVraag");
+    if(v && v.className==="open" && v.contains(e.target)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  },true);
+
+  /* setBoard(false) doet niets zolang het slot erop zit (✏, ✕ linksonder, Esc) */
+  function haakSetBoard(){
+    var sb=window.setBoard;
+    if(typeof sb!=="function" || sb.__bordslot) return;
+    var w=function(on){ if(slot && !on) return; return sb.apply(this,arguments); };
+    w.__bordslot=true;
+    window.setBoard=w;
+  }
+
+  function toepassen(){
+    var mail=sessieMail();
+    /* een ander account op dit toestel: geen slot meer. Nog geen sessie: wat dit toestel laatst was. */
+    var nu=mail ? (ACCOUNTS[mail]||null) : onthouden();
+    if(nu!==onthouden()){ try{ if(nu) localStorage.setItem(KEY,nu); else localStorage.removeItem(KEY); }catch(e){} }
+    slot=nu;
+    var b=document.body;
+    b.classList.toggle("bordslot",!!slot);
+    b.classList.toggle("bordslot-login",!!(slot && document.getElementById("sbLogin")));   /* opnieuw inloggen moet kunnen */
+    if(!slot) return;
+    schild();
+    try{
+      if(typeof state!=="undefined" && state){
+        state.manualNav=false;                      /* het bord springt zelf naar vandaag */
+        if(state.selected){ state.selected=null; }
+        if(!state.board && typeof window.setBoard==="function") window.setBoard(true);
+      }
+      var iv=document.getElementById(slot+"View");
+      if(iv && iv.hidden && typeof window.switchView==="function") window.switchView(slot);
+    }catch(e){}
+  }
+
+  function start(){
+    haakSetBoard(); toepassen();
+    setInterval(function(){ haakSetBoard(); toepassen(); },1000);
+  }
+  if(document.readyState!=="loading") start(); else document.addEventListener("DOMContentLoaded",start);
 })();
 </script>
 </body>
