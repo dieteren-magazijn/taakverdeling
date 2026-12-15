@@ -2027,7 +2027,7 @@ function pdTargetAt(x, y){
   if(!document.getElementById("outboundView").hidden){
     if(pdrag.kind === "obname"){
       var c = el.closest("#obBoard .tcard[data-di]");
-      if(c) return {type:"obdept", di:+c.dataset.di, el:c};
+      if(c){ var _g=el.closest(".ob-gang[data-gang]"); if(_g && c.contains(_g)) return {type:"obgang", di:+c.dataset.di, gang:_g.getAttribute("data-gang"), el:_g}; return {type:"obdept", di:+c.dataset.di, el:c}; }
     } else if(pdrag.kind === "obdept"){
       var c2 = el.closest("#obBoard .tcard[data-di]");
       if(c2) return {type:"obdeptreorder", di:+c2.dataset.di, el:c2};
@@ -2092,6 +2092,7 @@ document.addEventListener("pointerup", function(e){
   if(!tgt) return;
   if(k === "name" && tgt.type === "task") assignName(nm, tgt.task, from);
   else if(k === "task" && tgt.type === "task") reorderTask(tk, tgt.task);
+  else if(k === "obname" && tgt.type === "obgang"){ if(window.obGangZet) window.obGangZet(nm, tgt.gang, "sleep"); }
   else if(k === "obname" && tgt.type === "obdept") obPlace(nm, tgt.di);
   else if(k === "obdept" && tgt.type === "obdeptreorder" && tgt.di !== di){
     var m = obDepts.splice(di, 1)[0]; obDepts.splice(tgt.di, 0, m); obSave();
@@ -2821,7 +2822,7 @@ function obApplyHours(){
   });
 }
 function obPlacedSet(){ var s={}; obDepts.forEach(function(d){ d.names.forEach(function(n){ s[n]=1; }); }); return s; }
-function obSavePlace(){ var _pp=store.get("vp_ob_place")||{}; store.set("vp_ob_place",{depts:obDepts, sector:_pp.sector||{}, leveringen:_pp.leveringen||{}, statuscolors:_pp.statuscolors||{}}); try{ if(window.snapshotObHist) window.snapshotObHist(); }catch(e){} scheduleSyncWrite(); }
+function obSavePlace(){ var _pp=store.get("vp_ob_place")||{}; var _np={}; for(var _k in _pp){ if(Object.prototype.hasOwnProperty.call(_pp,_k)) _np[_k]=_pp[_k]; } _np.depts=obDepts; _np.sector=_pp.sector||{}; _np.leveringen=_pp.leveringen||{}; _np.statuscolors=_pp.statuscolors||{}; store.set("vp_ob_place",_np); /* v4.28b: andere velden (mp = M & P, gangen = COLISAGE) blijven staan */ try{ if(window.snapshotObHist) window.snapshotObHist(); }catch(e){} scheduleSyncWrite(); }
 function obSave(){ obSavePlace(); obRender(); }
 function obRefreshFromExcel(){ try{ var _pl=store.get("vp_ob_place"); if(_pl&&_pl.depts) obDepts=JSON.parse(JSON.stringify(_pl.depts)); }catch(e){} obRoster=obComposeRoster(); obSyncRosterToDepts(); obSel=null; if(!document.getElementById("outboundView").hidden) obRender(); }
 /* === sjabloon-helpers (v3.37) === */
@@ -3157,7 +3158,7 @@ function obRender(){
     if(obSel){ html+='<div class="thint">+ '+esc(obSel)+' hier plaatsen'+(window.rotLastOb?window.rotLastOb(obSel,d.label):'')+'</div>'; }
     if(!obSel && window.rotHintOb){ html+=window.rotHintOb(d.label, placed, byName); }
     else if(!visNames.length){ html+='<div class="thint">Klik een naam links, dan deze afdeling</div>'; }
-    dn.slice().sort(function(x,y){ function rk(n){ var p=byName[n]; if(!p) return 9e15; var zv=p&&(p.status==="verlof"||(p.status==="afwezig"&&p.badge==="ziek")); if(zv){ var ms=(window.obReturnMs?window.obReturnMs(p.name):null); return ms?(1e12+ms/1e6):8e15; } if(p._avond) return 3; return p.ploeg==="A"?0:(p.ploeg==="B"?1:2); } return rk(x)-rk(y); }).forEach(function(n){ var p=byName[n]; if(!p) return; if(hideOff && p._buitenUren){ if(laterOn) laterList.push({p:p,label:d.label,di:di,hue:hue}); return; } html+=obChipHTML(p,"dept",d.label); });
+    var _cn=[]; dn.slice().sort(function(x,y){ function rk(n){ var p=byName[n]; if(!p) return 9e15; var zv=p&&(p.status==="verlof"||(p.status==="afwezig"&&p.badge==="ziek")); if(zv){ var ms=(window.obReturnMs?window.obReturnMs(p.name):null); return ms?(1e12+ms/1e6):8e15; } if(p._avond) return 3; return p.ploeg==="A"?0:(p.ploeg==="B"?1:2); } return rk(x)-rk(y); }).forEach(function(n){ var p=byName[n]; if(!p) return; if(hideOff && p._buitenUren){ if(laterOn) laterList.push({p:p,label:d.label,di:di,hue:hue}); return; } _cn.push(n); }); var _gh=null; try{ if(window.obGangHTML) _gh=window.obGangHTML(d.label,_cn,byName); }catch(_ge){ _gh=null; console.error("gangen:",_ge); } html+=(_gh!=null)?_gh:_cn.map(function(n){ return obChipHTML(byName[n],"dept",d.label); }).join("");
     html+='</div></div>'; _delen.push({di:di, n:visNames.length, h:html.slice(_h0)});
   });
   if(_sorteer){ _delen.sort(function(a,b){ return (b.n-a.n)||(a.di-b.di); }); var _vol="", _leeg=""; _delen.forEach(function(x){ if(x.n) _vol+=x.h; else _leeg+=x.h; }); html=_vol+(_leeg?'<div class="ob-leegrij">'+_leeg+'</div>':''); }
@@ -3520,7 +3521,7 @@ body.wl-ro.board::after{ display:none; }
 </style>
 <script>
 (function(){
-  var APP_VERSION="v4.27b";
+  var APP_VERSION="v4.28b";
   window.__APP_VERSION=APP_VERSION;
   function show(){ try{ var host=document.querySelector(".topbar-in"); if(!host || document.getElementById("appVer")) return; var s=document.createElement("span"); s.id="appVer"; s.textContent=APP_VERSION; s.title="App-versie van deze PC (geen badge = oude versie, herlaad met Ctrl+F5)"; s.style.cssText="margin-left:8px;align-self:center;font:600 11px/1 var(--fb,system-ui,sans-serif);color:var(--muted,#8fa6c9);border:1px solid var(--line2,rgba(141,178,255,.32));border-radius:999px;padding:4px 9px"; host.appendChild(s); }catch(e){} }
   if(document.readyState!=="loading") setTimeout(show,800); else window.addEventListener("DOMContentLoaded",function(){ setTimeout(show,800); });
@@ -3611,7 +3612,7 @@ body.board #moreWrap{display:none}
 <script>
 (function(){
   "use strict";
-  var LOCAL=window.__APP_VERSION||"v4.27b";
+  var LOCAL=window.__APP_VERSION||"v4.28b";
   var outdated=false, banner=null, reloadT=null; function doReload(t){ try{ var g=JSON.parse(sessionStorage.getItem("vp_upd")||"{}"); if(g.v===t && (Date.now()-g.t)<150000) return; sessionStorage.setItem("vp_upd", JSON.stringify({v:t,t:Date.now()})); }catch(e){} location.replace(location.origin+location.pathname+"?v="+encodeURIComponent(t||Date.now())); }
   window.__verOutdated=function(){ return outdated; };
   function showBanner(){
@@ -7621,6 +7622,178 @@ body.bordslot #bExit,body.bordslot #bbCtl,body.bordslot .viewtabs,body.bordslot 
     setInterval(function(){ haakSetBoard(); toepassen(); },1000);
   }
   if(document.readyState!=="loading") start(); else document.addEventListener("DOMContentLoaded",start);
+})();
+</script>
+<!-- ============ COLISAGE: gangen met hoofdcoliseur en hulp (v4.28b) ============ -->
+<style>
+.ob-gang{display:flex;align-items:stretch;gap:6px;border-radius:10px}
+body.no-flexgap .ob-gang > * + *{margin-left:6px}
+.ob-gnr{flex:0 0 52px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:9px;background:rgba(255,126,182,.12);border:1px solid rgba(255,126,182,.55);padding:3px 0}
+.ob-gnr i{font-style:normal;font-size:9px;font-weight:700;letter-spacing:.08em;color:#c9a3b8}
+.ob-gnr b{font-family:var(--fd);font-size:20px;font-weight:800;color:#ff7eb6;line-height:1}
+.ob-gang.ob-overal .ob-gnr{background:rgba(45,212,238,.10);border-color:rgba(45,212,238,.55)}
+.ob-gang.ob-overal .ob-gnr i{color:#8fc9d6}
+.ob-gang.ob-overal .ob-gnr b{font-size:14px;color:var(--cyan)}
+.ob-gwho{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+body.no-flexgap .ob-gwho > * + *{margin-top:4px}
+.ob-gleeg{min-height:34px;display:flex;align-items:center;padding:0 10px;border:1px dashed rgba(141,178,255,.3);border-radius:9px;font-size:12px;color:var(--muted)}
+#outboundView .chip.ob-hulp{margin-left:14px;background:var(--inset);border-style:dashed;border-color:rgba(141,178,255,.45);font-size:12.5px}
+#outboundView .ob-gang.ob-overal .chip.ob-hulp{margin-left:0}
+.ob-hl{font-size:9.5px;font-weight:800;letter-spacing:.06em;color:var(--cyan);border:1px solid var(--cyan);border-radius:4px;padding:0 4px;flex:0 0 auto}
+.ob-ook{font-size:10px;font-weight:800;color:#ff7eb6;border:1px solid rgba(255,126,182,.6);border-radius:4px;padding:0 4px;white-space:nowrap;flex:0 0 auto}
+.ob-gup{cursor:pointer;color:var(--cyan);font-weight:800;padding:0 4px;opacity:.7;flex:0 0 auto}
+.ob-gup:hover{opacity:1}
+.ob-gzonder{font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted);margin-top:4px}
+#obBoard .tcard.drop .ob-gang{cursor:pointer}
+#obBoard .tcard.drop .ob-gang:hover{box-shadow:0 0 0 2px var(--cyan)}
+body.board .ob-gup{display:none}
+body.board .ob-gang{gap:.35vw}
+body.board .ob-gnr{flex:0 0 3vw;border-radius:.45vw;padding:.15vw 0}
+body.board .ob-gnr i{font-size:.5vw}
+body.board .ob-gnr b{font-size:1.15vw}
+body.board .ob-gang.ob-overal .ob-gnr b{font-size:.75vw}
+body.board .ob-gwho{gap:.2vw}
+body.board .ob-gleeg{min-height:1.9vw;font-size:.7vw;border-radius:.45vw;padding:0 .5vw}
+body.board #outboundView .chip.ob-hulp{height:1.9vw;margin-left:.8vw;font-size:.8vw}
+body.board #outboundView .ob-gang.ob-overal .chip.ob-hulp{margin-left:0}
+body.board .ob-hl{font-size:.55vw;padding:0 .25vw}
+body.board .ob-ook{font-size:.6vw;padding:0 .25vw}
+body.board .ob-gzonder{font-size:.6vw;margin-top:.2vw}
+</style>
+<script>
+/* Jens, 15-12-2026: "in de sector colisage de gangen ... gang 0-9, dan 1-2 dan 3-4 dan 5-6 dan 7-8",
+   "hoofdcoliseur met hulp is goed, gangen blijven staan", "we hebben vast altijd en van het moment er
+   1 meer komt is dat hulp .. soms moet die overal gaan helpen soms tussen de gangen of soms vast bij
+   een coliseur".
+   Bewaard in vp_ob_place.gangen = {"0-9":[namen], ..., "overal":[namen]}. Per gang is de eerste naam
+   die vandaag in COLISAGE staat de hoofdcoliseur, de rest is hulp; in OVERAL is iedereen hulp. Een
+   naam mag in meerdere gangen. De gangen blijven staan tot iemand ze wijzigt: wie vandaag niet in
+   COLISAGE staat (verlof, andere afdeling) verdwijnt enkel uit beeld. Wie je in een gang zet, verhuist
+   naar COLISAGE, net als bij obPlace. vp_ob_place synct al mee, dus geen nieuwe sleutel. */
+(function(){
+  "use strict";
+  var GANGEN=["0-9","1-2","3-4","5-6","7-8"], OVERAL="overal", ALLE=GANGEN.concat([OVERAL]);
+  function isColi(label){ return /COLISAGE/i.test(""+(label||"")); }
+  function esc2(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
+  function melding(m){ try{ if(typeof toast==="function") toast(m); }catch(e){} }
+  function lab(k){ return k===OVERAL ? "OVERAL" : "gang "+k; }
+  function alle(){ try{ var p=store.get("vp_ob_place")||{}; return p.gangen||{}; }catch(e){ return {}; } }
+  function kopie(g){ var o={}; ALLE.forEach(function(k){ if(g[k] && g[k].length) o[k]=g[k].slice(); }); return o; }
+  function geblokt(){
+    try{
+      if(window.WL_blockWrite && window.WL_blockWrite("out")){ melding("Klik eerst op Bewerken"); return true; }
+      if(window.vpViewingToday && !window.vpViewingToday()){ melding("Kijk-modus (andere dag): wijzigingen worden niet bewaard"); return true; }
+    }catch(e){}
+    return false;
+  }
+  function coliIdx(){ for(var i=0;i<obDepts.length;i++){ if(isColi(obDepts[i].label)) return i; } return -1; }
+  /* zoals obSavePlace, met de gangen erbij, in een keer (een stap ongedaan maken = een klik terug) */
+  function bewaar(g){
+    var p=store.get("vp_ob_place")||{}, np={};
+    for(var k in p){ if(Object.prototype.hasOwnProperty.call(p,k)) np[k]=p[k]; }
+    np.depts=obDepts; np.gangen=g;
+    store.set("vp_ob_place",np);
+    try{ if(window.snapshotObHist) window.snapshotObHist(); }catch(e){}
+    if(typeof scheduleSyncWrite==="function") scheduleSyncWrite();
+    obSel=null; obRender();
+  }
+  /* uit welke gang een sleepbeweging vertrekt: slepen VERHUIST, klikken (naam, dan gang) VOEGT TOE,
+     zo zet je hulp in een tweede gang zonder hem uit de eerste te halen */
+  var bronGang=null;
+  document.addEventListener("pointerdown", function(e){
+    var r=(e.target && e.target.closest) ? e.target.closest("#obBoard .ob-gang[data-gang]") : null;
+    bronGang=r ? r.getAttribute("data-gang") : null;
+  }, true);
+  window.obGangZet=function(naam, gang, hoe){
+    if(!naam || ALLE.indexOf(gang)<0) return;
+    if(geblokt()) return;
+    var ci=coliIdx(); if(ci<0) return;
+    var g=kopie(alle()), l=g[gang]||[];
+    var weg=(hoe==="sleep" && bronGang && bronGang!==gang) ? bronGang : null;
+    if(l.indexOf(naam)>=0 && obDepts[ci].names.indexOf(naam)>=0 && !weg){ melding(naam+" staat al in "+lab(gang)); obSel=null; obRender(); return; }
+    obDepts.forEach(function(d,i){ if(i!==ci){ var j=d.names.indexOf(naam); if(j>=0) d.names.splice(j,1); } });
+    if(obDepts[ci].names.indexOf(naam)<0) obDepts[ci].names.push(naam);
+    if(l.indexOf(naam)<0) l.push(naam);
+    g[gang]=l;
+    if(weg && g[weg]){ g[weg]=g[weg].filter(function(n){ return n!==naam; }); if(!g[weg].length) delete g[weg]; }
+    bewaar(g);
+  };
+  function uitGang(naam, gang){
+    if(geblokt()) return;
+    var g=kopie(alle()), l=g[gang]||[], j=l.indexOf(naam);
+    if(j<0) return;
+    l.splice(j,1); if(l.length) g[gang]=l; else delete g[gang];
+    bewaar(g);
+  }
+  function maakHoofd(naam, gang){
+    if(geblokt()) return;
+    var g=kopie(alle()), l=g[gang]||[], j=l.indexOf(naam);
+    if(j<=0) return;
+    l.splice(j,1); l.unshift(naam); g[gang]=l;
+    bewaar(g);
+  }
+  window.obGangen=function(){ return kopie(alle()); };
+
+  /* haak in obRender: namen = de chips die de afdeling zou tonen, in haar volgorde */
+  window.obGangHTML=function(label, namen, byName){
+    if(!isColi(label)) return null;
+    var g=alle(), zicht={}, waar={}, ingedeeld={}, html="";
+    var bord=!!(typeof state!=="undefined" && state && state.board);
+    namen.forEach(function(n){ zicht[n]=1; });
+    ALLE.forEach(function(k){ (g[k]||[]).forEach(function(n){ if(zicht[n]){ (waar[n]=waar[n]||[]).push(k); ingedeeld[n]=1; } }); });
+    function ook(n,k){
+      var w=(waar[n]||[]).filter(function(x){ return x!==k; });
+      if(!w.length) return "";
+      return '<span class="ob-ook" title="Staat ook in '+esc2(w.map(lab).join(", "))+'">ook '+esc2(w.join(", "))+'</span>';
+    }
+    function hoofdChip(n,k){
+      var c=obChipHTML(byName[n],"dept",label), o=ook(n,k);
+      if(!o) return c;
+      var i=c.indexOf('<span class="ob-clock"');
+      return i>=0 ? c.slice(0,i)+o+c.slice(i) : c;
+    }
+    function hulpChip(n,k){
+      var p=byName[n]; if(!p) return "";
+      return '<div class="chip ob-hulp'+(obSel===n?" sel":"")+(p._buitenUren?" ob-dim":"")+'" data-name="'+esc2(n)+'" title="Hulp in '+esc2(lab(k))+'">'+
+        '<span class="ob-hl">HULP</span><span class="ob-nm">'+esc2(n)+'</span>'+ook(n,k)+
+        (k!==OVERAL ? '<span class="ob-gup" data-name="'+esc2(n)+'" title="Hoofdcoliseur maken">&#9650;</span>' : '')+
+        '<span class="x" data-name="'+esc2(n)+'" title="Uit '+esc2(lab(k))+'">&times;</span></div>';
+    }
+    GANGEN.forEach(function(k){
+      var l=(g[k]||[]).filter(function(n){ return zicht[n]; });
+      html+='<div class="ob-gang" data-gang="'+k+'"><div class="ob-gnr"><i>GANG</i><b>'+k+'</b></div><div class="ob-gwho">';
+      if(!l.length) html+='<div class="ob-gleeg">nog niemand</div>';
+      l.forEach(function(n,i){ html+=(i===0 ? hoofdChip(n,k) : hulpChip(n,k)); });
+      html+='</div></div>';
+    });
+    var ov=(g[OVERAL]||[]).filter(function(n){ return zicht[n]; });
+    if(ov.length || !bord){
+      html+='<div class="ob-gang ob-overal" data-gang="'+OVERAL+'"><div class="ob-gnr"><i>HULP</i><b>OVERAL</b></div><div class="ob-gwho">';
+      if(!ov.length) html+='<div class="ob-gleeg">niemand</div>';
+      ov.forEach(function(n){ html+=hulpChip(n,OVERAL); });
+      html+='</div></div>';
+    }
+    var rest=namen.filter(function(n){ return !ingedeeld[n]; });
+    if(rest.length){
+      html+='<div class="ob-gzonder">ZONDER GANG</div>';
+      rest.forEach(function(n){ html+=obChipHTML(byName[n],"dept",label); });
+    }
+    return html;
+  };
+
+  /* klikken in een gang-rij. In de vangfase, zodat de gewone afhandeling van obWire (× = uit de
+     afdeling, klik op de kaart = plaatsen zonder gang) niet meer loopt. */
+  document.addEventListener("click", function(e){
+    var t=e.target; if(!t || !t.closest) return;
+    var rij=t.closest("#obBoard .ob-gang[data-gang]"); if(!rij) return;
+    if(typeof state!=="undefined" && state && state.board) return;
+    var gang=rij.getAttribute("data-gang");
+    var x=t.closest(".x"), up=t.closest(".ob-gup");
+    if(x){ e.stopPropagation(); e.preventDefault(); uitGang(x.getAttribute("data-name"), gang); return; }
+    if(up){ e.stopPropagation(); e.preventDefault(); maakHoofd(up.getAttribute("data-name"), gang); return; }
+    if(t.closest(".chip") || t.closest(".ob-clock")) return;
+    if(obSel){ e.stopPropagation(); e.preventDefault(); window.obGangZet(obSel, gang); }
+  }, true);
 })();
 </script>
 </body>
