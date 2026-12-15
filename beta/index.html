@@ -4,6 +4,105 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Taakverdeling · Planning magazijn</title>
+<!-- ============ TIJD: het uur van de server in plaats van het toestel (v4.30b) ============ -->
+<script>
+/* Jens, 15-12-2026: "het uur van de planning neemt dat over van het scherm / laptop .. maar soms is dat
+   niet gelijk ... het scheelt soms 3 4 min of zelfs meer als dat scherm niet direct internet heeft na
+   opstart".
+   Het bord vraagt het uur aan zijn eigen server (de kop Date van version.txt, zelfde herkomst, dus
+   leesbaar) en onthoudt hoeveel het toestel afwijkt. Daarna geven Date.now() en new Date() zonder
+   argument het juiste uur, voor ALLE code van het bord: klok, uren van wie er is, 11u-regels, naar
+   vandaag springen. Een datum MET argumenten blijft ongemoeid, instanceof Date blijft werken.
+   - Geen internet: de afwijking blijft 0 (zoals vroeger) en het bord probeert om de 15 s opnieuw.
+   - Daarna om de 10 min, en meteen als het uur van het toestel verspringt (NTP of slaapstand).
+   - Kleiner dan 2 s: niets doen (de kop is maar tot op de seconde juist).
+   - GEEN Supabase: een HEAD-vraag van ~1 KB naar GitHub Pages, om de 10 min per toestel. De sync
+     downloadt het document enkel als "updated" op de server verandert; dat hangt niet van dit uur af.
+   - Uitzetten zonder nieuwe versie: localStorage.setItem("vp_tijd","uit") en herladen.
+   - In de console: vpTijd.afwijking() in ms, vpTijd.status(). */
+(function(){
+  "use strict";
+  var D = window.Date;
+  try{ if(D.__vpTijd || window.localStorage.getItem("vp_tijd") === "uit") return; }catch(e){}
+  var nativeNow = (typeof D.now === "function") ? function(){ return D.now(); } : function(){ return new D().getTime(); };
+  var perf = (window.performance && typeof window.performance.now === "function") ? function(){ return window.performance.now(); } : null;
+  var offset = 0, laatst = null, pogingen = 0, bezig = false, basis = null, volgende = null, fout = "";
+  var DREMPEL = 2000, OPNIEUW_FOUT = 15000, OPNIEUW_OK = 600000, SPRONG = 3000, MIN_TUSSEN = 60000;
+  /* teller die niet meeverspringt met het uur van het toestel, voor de rem op extra metingen */
+  function klok(){ return perf ? perf() : nativeNow(); }
+  var vorigePoging = null;
+
+  function Nu(a, b, c, d, e, f, g){
+    if(!(this instanceof Nu)) return new D(nativeNow() + offset).toString();   /* Date() als functie */
+    switch(arguments.length){
+      case 0: return new D(nativeNow() + offset);
+      case 1: return new D(a);
+      case 2: return new D(a, b);
+      case 3: return new D(a, b, c);
+      case 4: return new D(a, b, c, d);
+      case 5: return new D(a, b, c, d, e);
+      case 6: return new D(a, b, c, d, e, f);
+      default: return new D(a, b, c, d, e, f, g);
+    }
+  }
+  Nu.prototype = D.prototype;
+  Nu.now = function(){ return nativeNow() + offset; };
+  Nu.UTC = D.UTC;
+  Nu.parse = D.parse;
+  Nu.__vpTijd = true;
+  Nu.__native = D;
+  window.Date = Nu;
+
+  function plan(ms){ if(volgende) clearTimeout(volgende); volgende = setTimeout(function(){ meet(true); }, ms); }
+  /* gepland = de eigen planning (15 s bij een fout, 10 min als het lukte); al het andere (sprong, online,
+     scherm terug zichtbaar) hoogstens eens per minuut, zodat een vreemd toestel de server nooit bestookt */
+  function meet(gepland){
+    if(bezig) return;
+    if(!gepland && vorigePoging !== null && klok() - vorigePoging < MIN_TUSSEN) return;
+    vorigePoging = klok();
+    if(!/^https?:$/.test(location.protocol)){ fout = "geen webserver (" + location.protocol + ")"; return; }
+    bezig = true; pogingen++;
+    var x, t0 = nativeNow();
+    try{
+      x = new XMLHttpRequest();
+      x.open("HEAD", "version.txt?tijd=" + t0 + Math.random().toString(36).slice(2, 6), true);
+      x.timeout = 8000;
+    }catch(e){ bezig = false; fout = "XHR: " + e.message; plan(OPNIEUW_FOUT); return; }
+    function klaar(ok){
+      bezig = false;
+      var t1 = nativeNow(), h = ok ? x.getResponseHeader("Date") : null, s = h ? D.parse(h) : NaN;
+      if(isNaN(s) || t1 - t0 > 5000){ fout = h ? "te traag (" + (t1 - t0) + " ms)" : "geen antwoord of geen kop Date"; plan(OPNIEUW_FOUT); return; }
+      /* de kop is afgerond op de seconde: het echte uur ligt gemiddeld een halve seconde verder */
+      var schat = s + 500 - (t0 + t1) / 2;
+      var oud = offset;
+      offset = Math.abs(schat) < DREMPEL ? 0 : Math.round(schat);
+      laatst = { wanneer: t1 + offset, gemeten: Math.round(schat), rtt: t1 - t0 };
+      basis = perf ? nativeNow() - perf() : null;
+      fout = "";
+      if(offset !== oud){ try{ console.info("[tijd] toestel wijkt " + Math.round(schat / 1000) + " s af van de server; het bord gebruikt " + (offset ? "het uur van de server" : "het uur van het toestel")); }catch(e){} }
+      plan(OPNIEUW_OK);
+    }
+    x.onload = function(){ klaar(x.status >= 200 && x.status < 400); };
+    x.onerror = function(){ klaar(false); };
+    x.ontimeout = function(){ klaar(false); };
+    try{ x.send(); }catch(e){ bezig = false; fout = "send: " + e.message; plan(OPNIEUW_FOUT); }
+  }
+  /* verspringt het uur van het toestel (NTP na opstart, slaapstand), dan meteen opnieuw meten */
+  setInterval(function(){
+    if(!perf || basis === null) return;
+    if(Math.abs((nativeNow() - perf()) - basis) > SPRONG){ basis = nativeNow() - perf(); meet(false); }
+  }, 5000);
+  try{ window.addEventListener("online", function(){ meet(false); }); }catch(e){}
+  try{ document.addEventListener("visibilitychange", function(){ if(!document.hidden) meet(false); }); }catch(e){}
+
+  window.vpTijd = {
+    afwijking: function(){ return offset; },
+    status: function(){ return { afwijking_ms: offset, laatste_meting: laatst, pogingen: pogingen, fout: fout }; },
+    meet: function(){ meet(true); }
+  };
+  meet(true);
+})();
+</script>
 <!-- Google Fonts verwijderd om GDPR-redenen (geen IP's naar Google); systeemfonts via CSS-fallback -->
 <style>
 :root{
@@ -3533,7 +3632,7 @@ body.wl-ro.board::after{ display:none; }
 </style>
 <script>
 (function(){
-  var APP_VERSION="v4.29b";
+  var APP_VERSION="v4.30b";
   window.__APP_VERSION=APP_VERSION;
   function show(){ try{ var host=document.querySelector(".topbar-in"); if(!host || document.getElementById("appVer")) return; var s=document.createElement("span"); s.id="appVer"; s.textContent=APP_VERSION; s.title="App-versie van deze PC (geen badge = oude versie, herlaad met Ctrl+F5)"; s.style.cssText="margin-left:8px;align-self:center;font:600 11px/1 var(--fb,system-ui,sans-serif);color:var(--muted,#8fa6c9);border:1px solid var(--line2,rgba(141,178,255,.32));border-radius:999px;padding:4px 9px"; host.appendChild(s); }catch(e){} }
   if(document.readyState!=="loading") setTimeout(show,800); else window.addEventListener("DOMContentLoaded",function(){ setTimeout(show,800); });
@@ -3624,7 +3723,7 @@ body.board #moreWrap{display:none}
 <script>
 (function(){
   "use strict";
-  var LOCAL=window.__APP_VERSION||"v4.29b";
+  var LOCAL=window.__APP_VERSION||"v4.30b";
   var outdated=false, banner=null, reloadT=null; function doReload(t){ try{ var g=JSON.parse(sessionStorage.getItem("vp_upd")||"{}"); if(g.v===t && (Date.now()-g.t)<150000) return; sessionStorage.setItem("vp_upd", JSON.stringify({v:t,t:Date.now()})); }catch(e){} location.replace(location.origin+location.pathname+"?v="+encodeURIComponent(t||Date.now())); }
   window.__verOutdated=function(){ return outdated; };
   function showBanner(){
