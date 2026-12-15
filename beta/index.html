@@ -3632,7 +3632,7 @@ body.wl-ro.board::after{ display:none; }
 </style>
 <script>
 (function(){
-  var APP_VERSION="v4.30b";
+  var APP_VERSION="v4.31b";
   window.__APP_VERSION=APP_VERSION;
   function show(){ try{ var host=document.querySelector(".topbar-in"); if(!host || document.getElementById("appVer")) return; var s=document.createElement("span"); s.id="appVer"; s.textContent=APP_VERSION; s.title="App-versie van deze PC (geen badge = oude versie, herlaad met Ctrl+F5)"; s.style.cssText="margin-left:8px;align-self:center;font:600 11px/1 var(--fb,system-ui,sans-serif);color:var(--muted,#8fa6c9);border:1px solid var(--line2,rgba(141,178,255,.32));border-radius:999px;padding:4px 9px"; host.appendChild(s); }catch(e){} }
   if(document.readyState!=="loading") setTimeout(show,800); else window.addEventListener("DOMContentLoaded",function(){ setTimeout(show,800); });
@@ -3723,7 +3723,7 @@ body.board #moreWrap{display:none}
 <script>
 (function(){
   "use strict";
-  var LOCAL=window.__APP_VERSION||"v4.30b";
+  var LOCAL=window.__APP_VERSION||"v4.31b";
   var outdated=false, banner=null, reloadT=null; function doReload(t){ try{ var g=JSON.parse(sessionStorage.getItem("vp_upd")||"{}"); if(g.v===t && (Date.now()-g.t)<150000) return; sessionStorage.setItem("vp_upd", JSON.stringify({v:t,t:Date.now()})); }catch(e){} location.replace(location.origin+location.pathname+"?v="+encodeURIComponent(t||Date.now())); }
   window.__verOutdated=function(){ return outdated; };
   function showBanner(){
@@ -7735,21 +7735,22 @@ body.bordslot #bExit,body.bordslot #bbCtl,body.bordslot .viewtabs,body.bordslot 
   if(document.readyState!=="loading") start(); else document.addEventListener("DOMContentLoaded",start);
 })();
 </script>
-<!-- ============ COLISAGE: gangen met hoofdcoliseur en hulp (v4.28b) ============ -->
+<!-- ============ COLISAGE: gangen met hoofdcoliseur en hulp (v4.28b, hulp als gewone chip v4.31b) ============ -->
 <style>
 .ob-gang{display:flex;align-items:stretch;gap:6px;border-radius:10px}
 body.no-flexgap .ob-gang > * + *{margin-left:6px}
 .ob-gnr{flex:0 0 52px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:9px;background:rgba(255,126,182,.12);border:1px solid rgba(255,126,182,.55);padding:3px 0}
 .ob-gnr i{font-style:normal;font-size:9px;font-weight:700;letter-spacing:.08em;color:#c9a3b8}
 .ob-gnr b{font-family:var(--fd);font-size:20px;font-weight:800;color:#ff7eb6;line-height:1}
-.ob-gang.ob-overal .ob-gnr{background:rgba(45,212,238,.10);border-color:rgba(45,212,238,.55)}
-.ob-gang.ob-overal .ob-gnr i{color:#8fc9d6}
-.ob-gang.ob-overal .ob-gnr b{font-size:14px;color:var(--cyan)}
 .ob-gwho{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 body.no-flexgap .ob-gwho > * + *{margin-top:4px}
 .ob-gleeg{min-height:34px;display:flex;align-items:center;padding:0 10px;border:1px dashed rgba(141,178,255,.3);border-radius:9px;font-size:12px;color:var(--muted)}
-#outboundView .chip.ob-hulp{margin-left:14px;background:var(--inset);border-style:dashed;border-color:rgba(141,178,255,.45);font-size:12.5px}
-#outboundView .ob-gang.ob-overal .chip.ob-hulp{margin-left:0}
+/* hulp = de gewone chip (kleur bij afwijking, halve dag ... blijven), enkel ingesprongen met een stippelrand */
+#outboundView .chip.ob-hulp{margin-left:14px;border-style:dashed}
+/* bewerkscherm (smalle kaart): regel 1 en 2 zoals elke chip, HULP + 'ook' + pijltje op een derde regel */
+body:not(.board) #obBoard .chip.ob-hulp{row-gap:4px}
+body:not(.board) #obBoard .chip.ob-hulp::before{content:"";order:4;flex:0 0 100%;height:0}
+body:not(.board) #obBoard .chip.ob-hulp .ob-hl,body:not(.board) #obBoard .chip.ob-hulp .ob-ook,body:not(.board) #obBoard .chip.ob-hulp .ob-gup{order:5}
 .ob-hl{font-size:9.5px;font-weight:800;letter-spacing:.06em;color:var(--cyan);border:1px solid var(--cyan);border-radius:4px;padding:0 4px;flex:0 0 auto}
 .ob-ook{font-size:10px;font-weight:800;color:#ff7eb6;border:1px solid rgba(255,126,182,.6);border-radius:4px;padding:0 4px;white-space:nowrap;flex:0 0 auto}
 .ob-gup{cursor:pointer;color:var(--cyan);font-weight:800;padding:0 4px;opacity:.7;flex:0 0 auto}
@@ -7762,11 +7763,9 @@ body.board .ob-gang{gap:.35vw}
 body.board .ob-gnr{flex:0 0 3vw;border-radius:.45vw;padding:.15vw 0}
 body.board .ob-gnr i{font-size:.5vw}
 body.board .ob-gnr b{font-size:1.15vw}
-body.board .ob-gang.ob-overal .ob-gnr b{font-size:.75vw}
 body.board .ob-gwho{gap:.2vw}
 body.board .ob-gleeg{min-height:1.9vw;font-size:.7vw;border-radius:.45vw;padding:0 .5vw}
-body.board #outboundView .chip.ob-hulp{height:1.9vw;margin-left:.8vw;font-size:.8vw}
-body.board #outboundView .ob-gang.ob-overal .chip.ob-hulp{margin-left:0}
+body.board #outboundView .chip.ob-hulp{margin-left:.8vw}
 body.board .ob-hl{font-size:.55vw;padding:0 .25vw}
 body.board .ob-ook{font-size:.6vw;padding:0 .25vw}
 body.board .ob-gzonder{font-size:.6vw;margin-top:.2vw}
@@ -7776,18 +7775,22 @@ body.board .ob-gzonder{font-size:.6vw;margin-top:.2vw}
    "hoofdcoliseur met hulp is goed, gangen blijven staan", "we hebben vast altijd en van het moment er
    1 meer komt is dat hulp .. soms moet die overal gaan helpen soms tussen de gangen of soms vast bij
    een coliseur".
-   Bewaard in vp_ob_place.gangen = {"0-9":[namen], ..., "overal":[namen]}. Per gang is de eerste naam
-   die vandaag in COLISAGE staat de hoofdcoliseur, de rest is hulp; in OVERAL is iedereen hulp. Een
+   Bewaard in vp_ob_place.gangen = {"0-9":[namen], ..., "7-8":[namen]}. Per gang is de eerste naam
+   die vandaag in COLISAGE staat de hoofdcoliseur, de rest is hulp. Een
    naam mag in meerdere gangen. De gangen blijven staan tot iemand ze wijzigt: wie vandaag niet in
    COLISAGE staat (verlof, andere afdeling) verdwijnt enkel uit beeld. Wie je in een gang zet, verhuist
-   naar COLISAGE, net als bij obPlace. vp_ob_place synct al mee, dus geen nieuwe sleutel. */
+   naar COLISAGE, net als bij obPlace. vp_ob_place synct al mee, dus geen nieuwe sleutel.
+   v4.31b, Jens 15-12-2026: "de helpers we zien niet meer of ze late zijn of stu .. dat moet er wel op
+   komen", en de rij HULP OVERAL mag weg: wie overal helpt, staat gewoon onder ZONDER GANG. De hulp is
+   nu dezelfde chip als iedereen (L, STU, uren, halve dag, opleiding, PW ...), met HULP ervoor.
+   Een oude lijst gangen.overal wordt niet meer getoond en valt weg bij de volgende wijziging. */
 (function(){
   "use strict";
-  var GANGEN=["0-9","1-2","3-4","5-6","7-8"], OVERAL="overal", ALLE=GANGEN.concat([OVERAL]);
+  var GANGEN=["0-9","1-2","3-4","5-6","7-8"], ALLE=GANGEN;
   function isColi(label){ return /COLISAGE/i.test(""+(label||"")); }
   function esc2(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
   function melding(m){ try{ if(typeof toast==="function") toast(m); }catch(e){} }
-  function lab(k){ return k===OVERAL ? "OVERAL" : "gang "+k; }
+  function lab(k){ return "gang "+k; }
   function alle(){ try{ var p=store.get("vp_ob_place")||{}; return p.gangen||{}; }catch(e){ return {}; } }
   function kopie(g){ var o={}; ALLE.forEach(function(k){ if(g[k] && g[k].length) o[k]=g[k].slice(); }); return o; }
   function geblokt(){
@@ -7849,7 +7852,6 @@ body.board .ob-gzonder{font-size:.6vw;margin-top:.2vw}
   window.obGangHTML=function(label, namen, byName){
     if(!isColi(label)) return null;
     var g=alle(), zicht={}, waar={}, ingedeeld={}, html="";
-    var bord=!!(typeof state!=="undefined" && state && state.board);
     namen.forEach(function(n){ zicht[n]=1; });
     ALLE.forEach(function(k){ (g[k]||[]).forEach(function(n){ if(zicht[n]){ (waar[n]=waar[n]||[]).push(k); ingedeeld[n]=1; } }); });
     function ook(n,k){
@@ -7863,12 +7865,16 @@ body.board .ob-gzonder{font-size:.6vw;margin-top:.2vw}
       var i=c.indexOf('<span class="ob-clock"');
       return i>=0 ? c.slice(0,i)+o+c.slice(i) : c;
     }
+    /* dezelfde chip als de hoofdcoliseur, met HULP voor de naam en het pijltje voor de klok */
     function hulpChip(n,k){
       var p=byName[n]; if(!p) return "";
-      return '<div class="chip ob-hulp'+(obSel===n?" sel":"")+(p._buitenUren?" ob-dim":"")+'" data-name="'+esc2(n)+'" title="Hulp in '+esc2(lab(k))+'">'+
-        '<span class="ob-hl">HULP</span><span class="ob-nm">'+esc2(n)+'</span>'+ook(n,k)+
-        (k!==OVERAL ? '<span class="ob-gup" data-name="'+esc2(n)+'" title="Hoofdcoliseur maken">&#9650;</span>' : '')+
-        '<span class="x" data-name="'+esc2(n)+'" title="Uit '+esc2(lab(k))+'">&times;</span></div>';
+      var c=obChipHTML(p,"dept",label);
+      c=c.replace('<div class="chip','<div class="chip ob-hulp');
+      c=c.replace('<span class="ob-nm">','<span class="ob-hl" title="Hulp in '+esc2(lab(k))+'">HULP</span><span class="ob-nm">');
+      c=c.replace('<span class="x" ','<span class="x" title="Uit '+esc2(lab(k))+'" ');
+      var o=ook(n,k)+'<span class="ob-gup" data-name="'+esc2(n)+'" title="Hoofdcoliseur maken">&#9650;</span>';
+      var i=c.indexOf('<span class="ob-clock"');
+      return i>=0 ? c.slice(0,i)+o+c.slice(i) : c.replace(/<\/div>$/,o+'</div>');
     }
     GANGEN.forEach(function(k){
       var l=(g[k]||[]).filter(function(n){ return zicht[n]; });
@@ -7877,13 +7883,6 @@ body.board .ob-gzonder{font-size:.6vw;margin-top:.2vw}
       l.forEach(function(n,i){ html+=(i===0 ? hoofdChip(n,k) : hulpChip(n,k)); });
       html+='</div></div>';
     });
-    var ov=(g[OVERAL]||[]).filter(function(n){ return zicht[n]; });
-    if(ov.length || !bord){
-      html+='<div class="ob-gang ob-overal" data-gang="'+OVERAL+'"><div class="ob-gnr"><i>HULP</i><b>OVERAL</b></div><div class="ob-gwho">';
-      if(!ov.length) html+='<div class="ob-gleeg">niemand</div>';
-      ov.forEach(function(n){ html+=hulpChip(n,OVERAL); });
-      html+='</div></div>';
-    }
     var rest=namen.filter(function(n){ return !ingedeeld[n]; });
     if(rest.length){
       html+='<div class="ob-gzonder">ZONDER GANG</div>';
